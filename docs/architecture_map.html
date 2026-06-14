@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Karaionyx — Complete Architecture & Integration Map</title>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      background: #0d1117;
+      color: #e6edf3;
+      padding: 40px 60px;
+    }
+    header {
+      max-width: 1200px;
+      margin: 0 auto 50px auto;
+      text-align: center;
+      border-bottom: 1px solid #30363d;
+      padding-bottom: 30px;
+    }
+    h1 {
+      font-size: 2.5rem;
+      margin-bottom: 12px;
+      background: linear-gradient(135deg, #58a6ff, #bc8cff);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+    }
+    p.subtitle {
+      font-size: 1.1rem;
+      color: #8b949e;
+      max-width: 700px;
+      margin: 0 auto;
+      line-height: 1.6;
+    }
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+    .diagram-section {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 16px;
+      padding: 40px;
+      margin-bottom: 50px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+      transition: border-color 0.3s ease;
+    }
+    .diagram-section:hover {
+      border-color: #58a6ff;
+    }
+    .diagram-section h3 {
+      font-size: 1.4rem;
+      margin-bottom: 16px;
+      color: #58a6ff;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .diagram-section p.desc {
+      color: #8b949e;
+      font-size: 0.95rem;
+      margin-bottom: 30px;
+      line-height: 1.5;
+    }
+    .mermaid {
+      display: flex;
+      justify-content: center;
+      background: #0d1117;
+      padding: 30px;
+      border-radius: 12px;
+      border: 1px solid #21262d;
+      overflow-x: auto;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Karaionyx AI Medical Scribe</h1>
+  <p class="subtitle">Complete System Architecture, Processing Pipelines, & Secure Trust Boundaries</p>
+</header>
+
+<div class="container">
+
+  <!-- Section 1: Complete Project Module Map -->
+  <div class="diagram-section">
+    <h3>🖥️ 1. Complete Project Module Map</h3>
+    <p class="desc">A structural representation of Karaionyx's folders, submodules, and interfaces, outlining how client connections, pipeline runners, security boundaries, and integrations are linked together.</p>
+    <div class="mermaid">
+graph TD
+    subgraph UI_Layer ["🖥️ Client & API Layer"]
+        Main["app/main.py<br/>(FastAPI Server)"]
+        WS["app/audio/ws.py<br/>(WebSocket Ingestion)"]
+        Static["app/static/<br/>(Web Dashboard UI)"]
+        Main <--> Static
+        Main --> WS
+    end
+
+    subgraph Security_Layer ["🛡️ Security & Privacy Layer"]
+        RBAC["app/security/rbac.py<br/>(RBAC + Tenant Isolation)"]
+        Audit["app/security/audit.py<br/>(Audit Log Facade)"]
+        AuditLogger["app/security/audit_logger.py<br/>(SQLite Blockchain Logs)"]
+        PHIEngine["app/security/phi_engine.py<br/>(Reversible PHI Redactor)"]
+        NER["app/security/indian_ner.py<br/>(Indian NER Scanner)"]
+        Audit --> AuditLogger
+        PHIEngine --> NER
+        PHIEngine --> Audit
+    end
+
+    subgraph Pipeline_Layer ["⚙️ Core Processing Pipeline"]
+        Orchestrator["app/pipeline/orchestrator.py<br/>(Pipeline Orchestrator)"]
+        Clean["app/pipeline/clean.py<br/>(Transcript Sanitizer)"]
+        Extract["app/pipeline/extract.py<br/>(Clinical Entity Extractor)"]
+        NoteGen["app/pipeline/note.py<br/>(Consultation Note Generator)"]
+        Risk["app/pipeline/risk.py<br/>(Risk Analysis Engine)"]
+        Grounding["app/validation/grounding.py<br/>(Grounding Gate)"]
+        Orchestrator --> Clean
+        Clean --> Extract
+        Extract --> Grounding
+        Grounding --> NoteGen
+        Grounding --> Risk
+    end
+
+    subgraph Integration_Layer ["🔌 Export & EHR Integration"]
+        Exporter["app/export/exporter.py<br/>(JSON / Markdown Exporter)"]
+        PDF["app/export/pdf.py<br/>(ReportLab PDF Renderer)"]
+        FHIR["app/export/fhir.py<br/>(FHIR R4 Transaction Bundles)"]
+        Ontology["app/export/ontology_mapper.py<br/>(SNOMED-CT / ICD-10 Mapper)"]
+        FHIR --> Ontology
+    end
+
+    subgraph Data_Layer ["💾 Data & Foundations"]
+        Store["app/store.py<br/>(In-memory Session Store)"]
+        Config["app/config.py<br/>(Pydantic Settings)"]
+        Schemas["app/schemas/<br/>(Pydantic Data Contracts)"]
+        Templates["app/templates/<br/>(Template Registry & Renderer)"]
+        AuditDB[("app/data/audit_logs.db")]
+        PHIDB[("app/data/phi_mappings.db")]
+    end
+
+    subgraph External ["☁️ External Services"]
+        STT["Sarvam V3 STT<br/>(Multilingual ASR + Diarization)"]
+        LLM["Vertex AI Gemini<br/>(Medical Understanding LLM)"]
+        EHR["Hospital EHR Server<br/>(FHIR R4 Endpoint)"]
+    end
+
+    Main -->|"X-Tenant-Id, X-User-Id, X-Role"| RBAC
+    Main -->|"Log every PHI access"| Audit
+    Main -->|"Session CRUD"| Store
+    Main -->|"Load settings"| Config
+
+    WS -->|"Stream audio chunks"| STT
+    STT -->|"Diarized transcript"| Orchestrator
+    Main -->|"Run pipeline"| Orchestrator
+
+    Orchestrator -->|"Redact before LLM"| PHIEngine
+    Orchestrator -->|"Structured inference"| LLM
+    Orchestrator -->|"Restore after LLM"| PHIEngine
+
+    NoteGen -->|"Template rendering"| Templates
+    Main -->|"Export JSON/MD/PDF"| Exporter
+    Main -->|"POST /export/fhir"| FHIR
+    FHIR -->|"Push bundle"| EHR
+
+    AuditLogger --> AuditDB
+    PHIEngine --> PHIDB
+    </div>
+  </div>
+
+  <!-- Section 2: Sarvam V3 STT Processing Flow -->
+  <div class="diagram-section">
+    <h3>🎙️ 2. Sarvam V3 Speech-to-Text Workflow</h3>
+    <p class="desc">Details how audio inputs are routed based on length, how speaker turns are cluster-diarized by Sarvam, how speaker names map to roles, and how fallback loops protect the session pipeline.</p>
+    <div class="mermaid">
+flowchart TD
+    Audio[Audio Input] --> Length{Audio Duration?}
+    Length -->|<= 28s| RT[Real-time API]
+    Length -->|> 28s| Batch[Batch Job API]
+    
+    RT -->|Single API Call| RT_Resp[Raw Transcript]
+    RT_Seg[1 Segment: Speaker UNKNOWN]
+    RT_Resp --> RT_Seg
+    
+    Batch -->|Create & Start Job| Upload[Upload WAV to Sarvam]
+    Upload --> Poll[Poll Status every 5s]
+    Poll --> Complete{Job Successful?}
+    Complete -->|Yes| Download[Download JSON Output]
+    Complete -->|No / Error| RT_Fallback[Fallback to Real-time API]
+    RT_Fallback --> RT_Resp
+    
+    Download --> Parse[Parse JSON Entries]
+    Parse --> Diarize[diarized_transcript.entries]
+    Diarize --> RoleMap[Heuristic Speaker Role Mapping]
+    RoleMap -->|Speaker 0| Doctor[SpeakerRole.DOCTOR]
+    RoleMap -->|Speaker 1| Patient[SpeakerRole.PATIENT]
+    RoleMap -->|Others| Other[SpeakerRole.OTHER]
+    
+    RT_Seg --> Output[RawTranscript Output]
+    Doctor --> Output
+    Patient --> Output
+    Other --> Output
+    </div>
+  </div>
+
+  <!-- Section 3: Gemini LLM on Vertex AI Processing Flow -->
+  <div class="diagram-section">
+    <h3>🧠 3. Gemini LLM on Vertex AI Processing Flow</h3>
+    <p class="desc">Details the trust boundary separating local on-premise components from Vertex AI cloud endpoints. Shows how PHI is safely redacted, parsed deterministically via JSON schemas, restored, and validated.</p>
+    <div class="mermaid">
+flowchart TD
+    Raw[Raw Diarized Transcript] --> Redact[Local PHI Engine Redaction]
+    
+    subgraph Local_Boundary_1 ["Local Hospital Network Boundary"]
+        Redact -->|1. Regex Pattern Scan| Email[Email/Aadhaar/Phone/ABHA/Date]
+        Redact -->|2. Indian NER Scan| Indian[Indian Names/Terms]
+        Redact -->|3. SpaCy English NER| General[GPE/LOC/ORG/PERSON]
+        
+        Email & Indian & General --> Replace[Replace with Tokens: PERSON_1, DATE_1, etc.]
+        Replace --> Store[Store Mapping in Local phi_mappings.db]
+    end
+    
+    Store --> Anonymized[Anonymized Transcript]
+    Anonymized --> API[Vertex AI Gemini API Call]
+    
+    subgraph Cloud_Boundary ["Vertex AI - Cloud Boundary (Mumbai: asia-south1)"]
+        API --> Model[gemini-2.5-pro]
+        Model --> Config[GenerateContentConfig]
+        Config -->|Deterministic| Temp[Temperature = 0]
+        Config -->|Pydantic Enforced| Schema[Response Schema: ClinicalExtraction JSON]
+    end
+    
+    API --> AnonymizedOutput[Anonymized ClinicalExtraction JSON]
+    
+    subgraph Local_Boundary_2 ["Local Hospital Network Boundary"]
+        AnonymizedOutput --> Local[Local Sandbox]
+        Local --> Restore[Local PHI Engine Restoration]
+        Restore -->|Lookup Tokens| ReadDB[(phi_mappings.db)]
+        ReadDB --> ReplaceOriginal[Replace PERSON_1 -> John Doe]
+        
+        ReplaceOriginal --> Ground[Grounding Gate validation/grounding.py]
+        Ground -->|Match citations to Transcript| Gate{Valid Grounding?}
+        Gate -->|Yes| Notes[Template Note Generation & Risk Markers]
+        Gate -->|No / Ungrounded| Drop[Drop / Flag Ungrounded Fields]
+    end
+    </div>
+  </div>
+
+  <!-- Section 4: Privacy & Security Data Flow -->
+  <div class="diagram-section">
+    <h3>🔒 4. Privacy & Security Data Flow</h3>
+    <p class="desc">A sequential mapping of transaction inputs, database logging events, and patient-data anonymization routing during consultations.</p>
+    <div class="mermaid">
+graph LR
+    subgraph Hospital ["🏥 Hospital Local Network"]
+        A["🔊 Raw STT Transcript<br/>(Contains PHI)"]
+        B["🛡️ PHI Redactor<br/>(phi_engine + indian_ner)"]
+        C[("📦 Token Mapping DB<br/>(phi_mappings.db)")]
+        D["🔓 PHI Restorer<br/>(phi_engine.restore_text)"]
+        E["📋 Clinical Note<br/>(Original PHI Restored)"]
+        F["🗂️ FHIR Bundle<br/>(Patient + Meds + Vitals)"]
+        G["🔐 Audit Logger<br/>(Blockchain Hashes)"]
+        H[("📜 Audit DB<br/>(audit_logs.db)")]
+
+        A -->|"Scan & tokenize"| B
+        B -->|"Store mappings"| C
+        B -->|"Log REDACT event"| G
+        D -->|"Lookup mappings"| C
+        D -->|"Log RESTORE event"| G
+        D --> E
+        E --> F
+        G --> H
+    end
+
+    subgraph Cloud ["☁️ Cloud (Vertex AI)"]
+        LLM2["🧠 Gemini LLM<br/>(Sees ONLY anonymized text)"]
+    end
+
+    B -->|"[PERSON_1] has [DATE_1]..."| LLM2
+    LLM2 -->|"Structured JSON<br/>(still anonymized)"| D
+    </div>
+  </div>
+
+</div>
+
+<script>
+  mermaid.initialize({
+    startOnLoad: true,
+    theme: 'dark',
+    themeVariables: {
+      primaryColor: '#1f6feb',
+      primaryTextColor: '#e6edf3',
+      primaryBorderColor: '#388bfd',
+      lineColor: '#58a6ff',
+      secondaryColor: '#21262d',
+      tertiaryColor: '#161b22',
+      fontFamily: 'Segoe UI, system-ui, sans-serif',
+      fontSize: '14px',
+      nodeBorder: '#30363d',
+      mainBkg: '#1f6feb',
+      clusterBkg: '#161b22',
+      clusterBorder: '#30363d',
+      edgeLabelBackground: '#0d1117'
+    },
+    flowchart: {
+      htmlLabels: true,
+      curve: 'basis',
+      padding: 20,
+      nodeSpacing: 50,
+      rankSpacing: 60
+    }
+  });
+</script>
+
+</body>
+</html>

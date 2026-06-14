@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Karaionyx — Security, Privacy & Compliance Architecture</title>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      background: #0d1117;
+      color: #e6edf3;
+      padding: 40px 60px;
+      line-height: 1.6;
+    }
+    header {
+      max-width: 1200px;
+      margin: 0 auto 50px auto;
+      text-align: center;
+      border-bottom: 1px solid #30363d;
+      padding-bottom: 30px;
+    }
+    h1 {
+      font-size: 2.5rem;
+      margin-bottom: 12px;
+      background: linear-gradient(135deg, #ff7b72, #f97583, #bc8cff);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+    }
+    p.subtitle {
+      font-size: 1.1rem;
+      color: #8b949e;
+      max-width: 800px;
+      margin: 0 auto;
+    }
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 30px;
+      margin-bottom: 40px;
+    }
+    @media (max-width: 900px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .card {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 16px;
+      padding: 30px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+      transition: all 0.3s ease;
+    }
+    .card:hover {
+      border-color: #f97583;
+      transform: translateY(-2px);
+    }
+    .card h3 {
+      font-size: 1.3rem;
+      color: #ff7b72;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card p {
+      color: #8b949e;
+      font-size: 0.95rem;
+      margin-bottom: 20px;
+    }
+    .diagram-full {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 16px;
+      padding: 40px;
+      margin-bottom: 40px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+    }
+    .diagram-full h3 {
+      font-size: 1.4rem;
+      color: #ff7b72;
+      margin-bottom: 12px;
+    }
+    .diagram-full p.desc {
+      color: #8b949e;
+      font-size: 0.95rem;
+      margin-bottom: 30px;
+    }
+    .mermaid {
+      display: flex;
+      justify-content: center;
+      background: #0d1117;
+      padding: 30px;
+      border-radius: 12px;
+      border: 1px solid #21262d;
+      overflow-x: auto;
+    }
+    .compliance-badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      background: #232135;
+      color: #bc8cff;
+      border: 1px solid #4f46e5;
+      margin-right: 8px;
+      margin-bottom: 8px;
+    }
+    .tech-stack {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 15px;
+    }
+    .tech-item {
+      font-size: 0.8rem;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: #21262d;
+      border: 1px solid #30363d;
+      color: #c9d1d9;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Security & Compliance Blueprint</h1>
+  <p class="subtitle">An overview of trust boundaries, data anonymization pipelines, tamper-evident audit logs, and compliance standards within Karaionyx.</p>
+</header>
+
+<div class="container">
+
+  <!-- Core Security Principles Grid -->
+  <div class="grid">
+    <div class="card">
+      <h3>🛡️ Reversible PHI Redaction Engine</h3>
+      <p>Protects patient identity by scanning raw clinical transcripts locally and replacing identifiers with tokenized placeholders before transmission to cloud LLM APIs. Mappings are held in a secure local database.</p>
+      <div class="compliance-badge">HIPAA Compliant</div>
+      <div class="compliance-badge">DPDPA Protected</div>
+      <div class="tech-stack">
+        <span class="tech-item">SpaCy NER</span>
+        <span class="tech-item">IndianNERScanner</span>
+        <span class="tech-item">Regex Scanners</span>
+        <span class="tech-item">SQLite phi_mappings.db</span>
+      </div>
+    </div>
+    
+    <div class="card">
+      <h3>🔐 Cryptographic Chained Audit Logging</h3>
+      <p>Maintains a permanent, append-only record of system events. Each entry contains a SHA-256 hash of its contents combined with the hash of the previous log entry, ensuring the log chain is completely tamper-evident.</p>
+      <div class="compliance-badge">IEC 62304 Compliant</div>
+      <div class="compliance-badge">Auditable Security</div>
+      <div class="tech-stack">
+        <span class="tech-item">SHA-256 Hashing</span>
+        <span class="tech-item">Blockchain Ledger Pattern</span>
+        <span class="tech-item">SQLite audit_logs.db</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Diagram 1: Hybrid Local/Cloud Trust Boundary -->
+  <div class="diagram-full">
+    <h3>🏥 Hybrid Trust Boundary & PHI Isolation Pipeline</h3>
+    <p class="desc">Illustrates the strict separation of patient data: sensitive values remain inside the local network boundary, while only fully de-identified transcripts route to the Vertex AI cloud endpoints.</p>
+    <div class="mermaid">
+flowchart TB
+    subgraph Hospital_Boundary ["🏥 Hospital Local Network / Secure Sandbox"]
+        Raw["🔊 Raw Audio & STT Transcript<br/>(Contains Patient PHI)"]
+        
+        subgraph PHI_Engine ["🛡️ PHI Redaction & Re-identification Engine"]
+            Redact["PHIEngine.redact_text()"]
+            NER["IndianNERScanner + SpaCy + Regex"]
+            MappingsDB[("sqlite: phi_mappings.db<br/>(Strictly Multi-Tenant)")]
+            Restore["PHIEngine.restore_text()"]
+        end
+        
+        subgraph Audit_System ["🔐 Tamper-Evident Ledger"]
+            Audit["audit_logger.log_event()"]
+            AuditDB[("sqlite: audit_logs.db<br/>(Cryptographically Chained)")]
+        end
+
+        subgraph local_post_process ["📋 Local note generation"]
+            Ground["Grounding Gate<br/>(Citations Validation)"]
+            Note["Consultation Note & PDF"]
+        end
+    end
+
+    subgraph Cloud_Boundary ["☁️ Google Cloud Platform (asia-south1 Mumbai)"]
+        Gemini["🧠 Vertex AI Gemini 2.5 Pro<br/>(Temperature = 0)"]
+    end
+
+    %% Redaction path
+    Raw --> Redact
+    Redact -->|"1. Scan & Match Entities"| NER
+    Redact -->|"2. Save Token Mappings"| MappingsDB
+    Redact -->|"3. Log anonymization event"| Audit
+    
+    %% Sending to Cloud
+    Redact -->|"[PERSON_1] has throat pain..."| Gemini
+    
+    %% Returning to Local
+    Gemini -->|"4. Structured output JSON"| Restore
+    
+    %% Restoration & Output
+    Restore -->|"5. Resolve placeholders"| MappingsDB
+    Restore -->|"6. Log re-identification event"| Audit
+    Restore --> Ground
+    Ground --> Note
+    
+    %% Auditing Link
+    Audit --> AuditDB
+    </div>
+  </div>
+
+  <!-- Diagram 2: Tamper-Evident Ledger Linkage -->
+  <div class="diagram-full">
+    <h3>🔗 Blockchain-Style Audit Trail Chaining</h3>
+    <p class="desc">Demonstrates how audit entries are linked sequentially. Modifying or deleting a past record breaks the hash chain, immediately alerting the system to data tampering.</p>
+    <div class="mermaid">
+graph LR
+    subgraph Row_1 ["Log Entry 1 (Genesis)"]
+        T1["Timestamp: T1"]
+        E1["Action: PHI_REDACT"]
+        H1["Current Hash: 5e883f..."]
+    end
+
+    subgraph Row_2 ["Log Entry 2"]
+        T2["Timestamp: T2"]
+        E2["Action: PHI_RESTORE"]
+        PH2["Prev Hash: 5e883f..."]
+        H2["Current Hash: f2ca1a..."]
+    end
+
+    subgraph Row_3 ["Log Entry 3"]
+        T3["Timestamp: T3"]
+        E3["Action: FHIR_EXPORT"]
+        PH3["Prev Hash: f2ca1a..."]
+        H3["Current Hash: b492c1..."]
+    end
+
+    Row_1 -->|"Linked Hash Reference"| PH2
+    Row_2 -->|"Linked Hash Reference"| PH3
+    
+    classDef default fill:#161b22,stroke:#30363d,stroke-width:1px,color:#e6edf3;
+    classDef hash fill:#232135,stroke:#4f46e5,stroke-width:1px,color:#bc8cff;
+    class H1,H2,H3,PH2,PH3 hash;
+    </div>
+  </div>
+
+  <!-- Diagram 3: Multi-Tenant Tenant Isolation & RBAC -->
+  <div class="diagram-full">
+    <h3>🔑 Access Control & Multi-Tenant Separation</h3>
+    <p class="desc">Depicts how request headers gate API access based on roles, and how tenant identifiers prevent cross-tenant data leaks in databases.</p>
+    <div class="mermaid">
+flowchart TD
+    Request["🌐 Incoming API Request"] --> Headers{HTTP Headers}
+    
+    subgraph Auth_Gateway ["Access Control Gate"]
+        Headers -->|"X-Role: doctor"| CheckRole{Role Authorized?}
+        Headers -->|"X-Tenant-Id: hospital_a"| GetTenant[Extract Tenant ID]
+    end
+    
+    subgraph Data_Isolation ["Strict Tenant Databases Routing"]
+        GetTenant -->|"Filter Queries by Tenant ID"| SessionDB[(phi_mappings.db)]
+        GetTenant -->|"Filter Logs by Tenant ID"| LedgerDB[(audit_logs.db)]
+    end
+    
+    CheckRole -->|Yes| Orchestrate[Start Process Pipeline]
+    CheckRole -->|No / Unauthorized| Forbidden[403 Forbidden]
+    
+    Orchestrate --> SessionDB
+    Orchestrate --> LedgerDB
+    
+    classDef gates fill:#241b1b,stroke:#f97583,stroke-width:1px,color:#ff7b72;
+    class Forbidden gates;
+    </div>
+  </div>
+
+</div>
+
+<script>
+  mermaid.initialize({
+    startOnLoad: true,
+    theme: 'dark',
+    themeVariables: {
+      primaryColor: '#ff7b72',
+      primaryTextColor: '#e6edf3',
+      primaryBorderColor: '#f97583',
+      lineColor: '#ff7b72',
+      secondaryColor: '#21262d',
+      tertiaryColor: '#161b22',
+      fontFamily: 'Segoe UI, system-ui, sans-serif',
+      fontSize: '14px',
+      nodeBorder: '#30363d',
+      mainBkg: '#ff7b72',
+      clusterBkg: '#161b22',
+      clusterBorder: '#30363d',
+      edgeLabelBackground: '#0d1117'
+    },
+    flowchart: {
+      htmlLabels: true,
+      curve: 'basis',
+      padding: 20,
+      nodeSpacing: 50,
+      rankSpacing: 60
+    }
+  });
+</script>
+
+</body>
+</html>

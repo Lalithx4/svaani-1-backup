@@ -7,11 +7,10 @@
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 
-// Backend base URL. Same-origin when served by FastAPI (:8000); otherwise :8000.
+// Backend base URL. Same-origin when served by FastAPI; otherwise :8000.
 const API_BASE = (() => {
-  const p = location.port;
+  if (location.pathname.includes('/ui/')) return '';
   if (location.protocol === 'file:') return 'http://127.0.0.1:8000';
-  if (p === '' || p === '8000') return '';
   return `${location.protocol}//${location.hostname}:8000`;
 })();
 

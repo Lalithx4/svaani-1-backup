@@ -46,6 +46,8 @@ ROLE_PERMISSIONS: dict[Role, set[Permission]] = {
 class Principal(BaseModel):
     id: str
     role: Role
+    tenant_id: str = "default_hospital"
+
 
 
 class AccessDenied(PermissionError):

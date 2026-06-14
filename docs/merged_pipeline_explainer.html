@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Svaani — Concurrency & Security Pipeline Explainer</title>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Mermaid.js -->
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+  
+  <style>
+    :root {
+      --bg-main: #0d1117;
+      --bg-card: #161b22;
+      --border-color: #30363d;
+      --text-main: #e6edf3;
+      --text-muted: #8b949e;
+      --accent-blue: #58a6ff;
+      --accent-purple: #bc8cff;
+      --accent-green: #3fb950;
+      --accent-orange: #f0883e;
+      --gradient-text: linear-gradient(135deg, #58a6ff, #bc8cff, #ff7b72);
+      --font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: var(--font-family);
+      background-color: var(--bg-main);
+      color: var(--text-main);
+      line-height: 1.6;
+      padding: 40px 20px;
+    }
+
+    .wrapper {
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+
+    /* Header styling with animated gradient border bottom */
+    header {
+      text-align: center;
+      margin-bottom: 50px;
+      padding-bottom: 30px;
+      border-bottom: 1px solid var(--border-color);
+      position: relative;
+    }
+
+    h1 {
+      font-size: 2.5rem;
+      font-weight: 800;
+      background: var(--gradient-text);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 12px;
+      letter-spacing: -0.03em;
+    }
+
+    .subtitle {
+      color: var(--text-muted);
+      font-size: 1.15rem;
+      max-width: 700px;
+      margin: 0 auto;
+      font-weight: 400;
+    }
+
+    /* Glassmorphism intro box */
+    .intro-box {
+      background: rgba(22, 27, 34, 0.7);
+      border: 1px solid var(--border-color);
+      border-left: 5px solid var(--accent-purple);
+      border-radius: 12px;
+      padding: 30px;
+      margin-bottom: 40px;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 4px 30px rgba(0, 0, 0, 0.2);
+    }
+
+    .intro-box h3 {
+      color: var(--accent-purple);
+      font-size: 1.4rem;
+      margin-bottom: 10px;
+      font-weight: 700;
+    }
+
+    .intro-box p {
+      color: #c9d1d9;
+      font-size: 1rem;
+    }
+
+    /* Main Grid */
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 30px;
+      margin-bottom: 40px;
+    }
+
+    @media (max-width: 850px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Card styling with hover animations */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      padding: 30px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+      transition: transform 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    .card:hover {
+      transform: translateY(-5px);
+      border-color: #444c56;
+      box-shadow: 0 12px 30px rgba(88, 166, 255, 0.1);
+    }
+
+    .card h2 {
+      font-size: 1.5rem;
+      margin-bottom: 20px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .card-security h2 {
+      color: var(--accent-blue);
+    }
+
+    .card-concurrency h2 {
+      color: var(--accent-purple);
+    }
+
+    .card-title-icon {
+      font-size: 1.6rem;
+    }
+
+    .card ul {
+      list-style-type: none;
+    }
+
+    .card li {
+      margin-bottom: 18px;
+      position: relative;
+      padding-left: 24px;
+      font-size: 0.95rem;
+      color: #c9d1d9;
+    }
+
+    .card li::before {
+      content: "✦";
+      position: absolute;
+      left: 0;
+      font-size: 0.9rem;
+      top: 2px;
+    }
+
+    .card-security li::before {
+      color: var(--accent-blue);
+    }
+
+    .card-concurrency li::before {
+      color: var(--accent-purple);
+    }
+
+    .card li strong {
+      color: var(--text-main);
+      display: block;
+      margin-bottom: 3px;
+    }
+
+    /* Diagram Section styling */
+    .diagram-section {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 20px;
+      padding: 40px;
+      box-shadow: 0 10px 32px rgba(0, 0, 0, 0.2);
+      margin-bottom: 40px;
+    }
+
+    .diagram-section h2 {
+      text-align: center;
+      margin-bottom: 10px;
+      font-size: 1.8rem;
+      font-weight: 700;
+      color: var(--accent-orange);
+    }
+
+    .diagram-section p.desc {
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 1rem;
+      margin-bottom: 40px;
+    }
+
+    .mermaid-container {
+      display: flex;
+      justify-content: center;
+      background: #0d1117;
+      padding: 35px;
+      border-radius: 16px;
+      border: 1px solid var(--border-color);
+      overflow-x: auto;
+    }
+
+    /* Step tracer UI */
+    .interactive-tracer {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 20px;
+      padding: 40px;
+      margin-bottom: 40px;
+    }
+
+    .interactive-tracer h2 {
+      font-size: 1.8rem;
+      margin-bottom: 10px;
+      color: var(--accent-green);
+      text-align: center;
+    }
+
+    .interactive-tracer p.desc {
+      text-align: center;
+      color: var(--text-muted);
+      margin-bottom: 30px;
+    }
+
+    .steps-container {
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+    }
+
+    .step-item {
+      background: rgba(13, 17, 23, 0.6);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 20px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: flex;
+      gap: 20px;
+      align-items: flex-start;
+    }
+
+    .step-item:hover {
+      background: rgba(22, 27, 34, 0.8);
+      border-color: #58a6ff;
+    }
+
+    .step-number {
+      background: #21262d;
+      color: var(--text-main);
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      flex-shrink: 0;
+      border: 1px solid var(--border-color);
+      transition: all 0.2s ease;
+    }
+
+    .step-item:hover .step-number {
+      background: var(--accent-blue);
+      border-color: var(--accent-blue);
+      color: #0d1117;
+    }
+
+    .step-info h4 {
+      font-size: 1.1rem;
+      margin-bottom: 5px;
+      font-weight: 600;
+    }
+
+    .step-info p {
+      color: var(--text-muted);
+      font-size: 0.95rem;
+    }
+
+    /* Performance table styling */
+    .perf-table-container {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 20px;
+      padding: 40px;
+      margin-bottom: 40px;
+    }
+
+    .perf-table-container h2 {
+      font-size: 1.8rem;
+      margin-bottom: 10px;
+      color: var(--accent-blue);
+      text-align: center;
+    }
+
+    .perf-table-container p.desc {
+      text-align: center;
+      color: var(--text-muted);
+      margin-bottom: 30px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 20px;
+      background: #0d1117;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border-color);
+    }
+
+    th, td {
+      padding: 18px 24px;
+      text-align: left;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    th {
+      background: #161b22;
+      color: var(--text-main);
+      font-weight: 700;
+      font-size: 0.95rem;
+    }
+
+    td {
+      font-size: 0.95rem;
+      color: #c9d1d9;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    tr:hover td {
+      background: rgba(22, 27, 34, 0.4);
+    }
+
+    .highlight-cell {
+      color: var(--accent-green);
+      font-weight: 600;
+    }
+
+    /* Footer styling */
+    footer {
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      padding-top: 20px;
+      border-top: 1px solid var(--border-color);
+      margin-top: 50px;
+    }
+
+    footer a {
+      color: var(--accent-blue);
+      text-decoration: none;
+    }
+
+    footer a:hover {
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+
+<div class="wrapper">
+
+  <header>
+    <h1>Svaani Concurrency &amp; Security Pipeline</h1>
+    <p class="subtitle">An in-depth explanation of how our local multi-tenant privacy filters interlock with the parallelized processing pipeline.</p>
+  </header>
+
+  <!-- Summary Box -->
+  <div class="intro-box">
+    <h3>💡 Summary of the Integration</h3>
+    <p>
+      Our pipeline resolves two core design goals concurrently: <strong>absolute patient privacy</strong> and <strong>high-speed performance</strong>. 
+      Local cryptographic filters ensure no Patient Identifiable Information (PHI) leaves the hospital trust boundary. 
+      Simultaneously, a python <code>ThreadPoolExecutor</code> runs downstream extraction and risk assessments in parallel, minimizing round-trip API latency.
+    </p>
+  </div>
+
+  <!-- Detailed Components Grid -->
+  <div class="grid">
+    
+    <!-- Security Shields -->
+    <div class="card card-security">
+      <h2><span class="card-title-icon">🛡️</span> Security &amp; Privacy Shields</h2>
+      <ul>
+        <li>
+          <strong>PHIEngine Redactor &amp; Whitelisting</strong>
+          Identifies PII/PHI fields locally and swaps them with indexed tokens. Uses a clinical term whitelist (e.g. <i>Asthma</i>, <i>Metformin</i>) to ensure core medical jargon is never stripped.
+        </li>
+        <li>
+          <strong>IndianNERScanner (Multi-Method)</strong>
+          Performs rule-based, regex, and dictionary scans for Indian names, locations, and IDs (Aadhaar, ABHA, PAN, Pincodes, UPI) with context validations.
+        </li>
+        <li>
+          <strong>Multi-Tenant Session Mapping</strong>
+          Maintains session maps isolated by tenant (hospital node) inside a local SQLite database (<code>phi_mappings.db</code>) via <code>SQLSessionStore</code>.
+        </li>
+        <li>
+          <strong>Blockchain SQLite Audit Logs</strong>
+          Logs every PHI access inside <code>audit_logs.db</code>. Each log entry chains to the prior entry's SHA-256 hash, making tampering immediately detectable.
+        </li>
+      </ul>
+    </div>
+    
+    <!-- Concurrency Architecture -->
+    <div class="card card-concurrency">
+      <h2><span class="card-title-icon">⚡</span> Parallel Execution Engine</h2>
+      <ul>
+        <li>
+          <strong>ThreadPoolExecutor (Parallel)</strong>
+          Runs downstream entity extraction (<code>extract_clinical</code>) and risk scoring (<code>llm_risk_markers</code>) concurrently in a worker thread, collapsing API latency.
+        </li>
+        <li>
+          <strong>Grounding Gate Validator</strong>
+          A strict cross-check ensuring every LLM-structured attribute cites a real segment ID in the raw transcript. Ungrounded statements are dropped.
+        </li>
+        <li>
+          <strong>LLM-Free Deterministic Notes</strong>
+          Uses version-pinned templates to render final consultation markdown notes. Note generation is local, deterministic, and free of hallucination risk.
+        </li>
+        <li>
+          <strong>Swappable Protocols</strong>
+          The pipeline depends on abstract protocols, enabling test mocks or alternate local LLMs (like Ollama/Llama) to swap in without changes to business logic.
+        </li>
+      </ul>
+    </div>
+    
+  </div>
+
+  <!-- Deep Dive Security Components Section -->
+  <div class="interactive-tracer" style="background: rgba(88, 166, 255, 0.03); border-color: rgba(88, 166, 255, 0.2); margin-bottom: 40px;">
+    <h2 style="color: var(--accent-blue);">Core Security Components</h2>
+    <p class="desc">How the local encryption and classification filters operate inside the hospital network.</p>
+    
+    <div class="grid" style="grid-template-columns: 1fr 1fr 1fr; gap: 20px;">
+      <div class="card" style="padding: 20px; background: rgba(13, 17, 23, 0.8);">
+        <h4 style="color: var(--accent-blue); margin-bottom: 10px;">🛡️ PHI Engine</h4>
+        <p style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">
+          Performs coordinate-based redaction and restoration. Intercepts incoming transcripts, isolates diarized speaker tags, and sanitizes unstructured strings while preserving clinical terms.
+        </p>
+      </div>
+      <div class="card" style="padding: 20px; background: rgba(13, 17, 23, 0.8);">
+        <h4 style="color: var(--accent-purple); margin-bottom: 10px;">🇮🇳 Indian NER Scanner</h4>
+        <p style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">
+          Custom NLP scanner for Indian healthcare. Employs <b>Verhoeff checksums</b> for Aadhaar verification, Indian name/caste dictionaries, Indian address keyword mappings (marg, nagar, gali), and contextual boosters.
+        </p>
+      </div>
+      <div class="card" style="padding: 20px; background: rgba(13, 17, 23, 0.8);">
+        <h4 style="color: var(--accent-green); margin-bottom: 10px;">🔐 DB Audit Logger</h4>
+        <p style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">
+          A tamper-evident auditor. Genesis block initializes the ledger, and each sequential entry embeds `SHA-256(Record + Previous_Hash)`. Integrity check verify links in sub-milliseconds.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive Steps Tracer -->
+  <div class="interactive-tracer">
+    <h2>Tracer Steps of a Consultation</h2>
+    <p class="desc">Hover or click a stage to trace the data flow through our components.</p>
+    
+    <div class="steps-container">
+      
+      <div class="step-item" id="t-step-1">
+        <div class="step-number">1</div>
+        <div class="step-info">
+          <h4>Audio Ingest &amp; Transcription</h4>
+          <p>Speech is captured locally, streamed to Sarvam V3 STT, producing raw text turns (timestamps + speaker diarization).</p>
+        </div>
+      </div>
+
+      <div class="step-item" id="t-step-2">
+        <div class="step-number">2</div>
+        <div class="step-info">
+          <h4>PHI Engine &amp; Indian NER Redaction (Local)</h4>
+          <p>Text is parsed by the <code>PHIEngine</code>. <code>IndianNERScanner</code> extracts local names, addresses, and formats (Verhoeff validation checks Aadhaar). Tokens are saved in <code>phi_mappings.db</code> and logged in <code>audit_logs.db</code>.</p>
+        </div>
+      </div>
+
+      <div class="step-item" id="t-step-3">
+        <div class="step-info">
+          <h4>Concurrent Language Understanding (Cloud)</h4>
+          <p>The cleaned, redacted transcript is analyzed by Gemini in parallel. Thread 1 extracts structured clinical facts, while Thread 2 maps risk indicators concurrently.</p>
+        </div>
+      </div>
+
+      <div class="step-item" id="t-step-4">
+        <div class="step-number">4</div>
+        <div class="step-info">
+          <h4>Citations &amp; Grounding Gate</h4>
+          <p>The structured JSON returns locally and is checked against source transcript segment IDs. Ungrounded facts are dropped.</p>
+        </div>
+      </div>
+
+      <div class="step-item" id="t-step-5">
+        <div class="step-number">5</div>
+        <div class="step-info">
+          <h4>PHI Restoration &amp; Blockchain Audit Chaining (Local)</h4>
+          <p>Original patient data is restored locally by the <code>PHIEngine</code> from <code>phi_mappings.db</code>. <code>SQLiteAuditLogger</code> records a tamper-evident SHA-256 block entry in the local database.</p>
+        </div>
+      </div>
+      
+    </div>
+  </div>
+
+  <!-- Diagram Visualizer -->
+  <div class="diagram-section">
+    <h2>Logical Orchestration Flow</h2>
+    <p class="desc">How local security (PHI Engine, Indian NER, SQLite Audit Logger) and cloud concurrency orchestrate in Svaani's backend.</p>
+    
+    <div class="mermaid-container">
+      <div class="mermaid">
+flowchart TD
+    Raw([Raw Transcript Ingest]) --> RedactCheck{Is enable_phi_redaction true?}
+    
+    %% PHI Redaction branch
+    RedactCheck -->|Yes| PHIEngine["🛡️ PHIEngine.redact_text()"]
+    
+    subgraph PHI_Redaction ["Local PHI Redaction Engine"]
+        PHIEngine --> Whitelist{"Is Word Clinical?<br/>(e.g. Metformin, Asthma)"}
+        Whitelist -->|Yes| SkipRedact["Skip Word"]
+        Whitelist -->|No| Regex["1. Regex Patterns<br/>(Email, Phone, Dates)"]
+        Regex --> IndNER["2. IndianNERScanner<br/>(Verhoeff Aadhaar verification +<br/>Name/Address Indian dicts +<br/>Context indicators)"]
+        IndNER --> Spacy["3. SpaCy NER<br/>(PERSON, LOC, ORG)"]
+        Spacy --> TokenSwap["4. Swap with anonymous tokens<br/>(e.g. PERSON_1, DATE_1)"]
+    end
+    
+    TokenSwap --> StoreMappings["💾 SQLSessionStore.update_mapping()<br/>Save token mapping in phi_mappings.db<br/>(Gated by tenant_id)"]
+    TokenSwap --> AuditRedact["🔐 SQLiteAuditLogger.log_event()<br/>Write cryptographically-chained entry<br/>to audit_logs.db"]
+    
+    StoreMappings --> Clean
+    AuditRedact --> Clean
+    
+    %% Non-PHI branch
+    RedactCheck -->|No| Clean[Clean Transcript<br/>clean_transcript]
+    
+    %% Concurrency Fork (Upstream Architecture)
+    Clean --> Fork{{"Concurrency Fork<br/>ThreadPoolExecutor (max_workers=2)"}}
+    
+    Fork -->|Thread 1| Extract[Clinical Extraction<br/>extract_clinical]
+    Fork -->|Thread 2| RiskLLM[LLM Risk Markers<br/>llm_risk_markers]
+    
+    Extract --> Join
+    RiskLLM --> Join
+    
+    Join[Futures Joined] --> Ground[Grounding Gate<br/>ground_extraction<br/>Validate citations & drop ungrounded]
+    
+    Ground --> Note[Consultation Note Gen<br/>generate_note<br/>Deterministic rendering]
+    
+    Note --> RiskMerge[Risk Assessment<br/>assess_risk<br/>Merge rules + LLM markers]
+    
+    RiskMerge --> RestoreCheck{Is enable_phi_redaction true?}
+    
+    RestoreCheck -->|Yes| RestoreEngine["🔓 PHIEngine.restore_text()"]
+    
+    subgraph PHI_Restoration ["Local PHI Restoration Engine"]
+        RestoreEngine --> GetMappings["💾 SQLSessionStore.get_mapping()<br/>Retrieve maps from phi_mappings.db"]
+        GetMappings --> TokenRestore["Swap tokens -> original values<br/>(clean, extraction, note, risk)"]
+    end
+    
+    TokenRestore --> AuditRestore["🔐 SQLiteAuditLogger.log_event()<br/>Write cryptographically-chained entry<br/>to audit_logs.db"]
+    
+    AuditRestore --> End([PipelineResult returned])
+    
+    RestoreCheck -->|No| End
+    
+    classDef sec fill:#0d2847,stroke:#58a6ff,stroke-width:2px;
+    classDef conc fill:#2d1645,stroke:#bc8cff,stroke-width:2px;
+    class PHIEngine,RestoreEngine sec;
+    class Fork,Extract,RiskLLM conc;
+      </div>
+    </div>
+  </div>
+
+  <!-- Performance Comparison -->
+  <div class="perf-table-container">
+    <h2>Performance Latency Benefits</h2>
+    <p class="desc">Comparing the sequential reasoning pipeline (before) against the parallelized flash pipeline (now).</p>
+    
+    <table>
+      <thead>
+        <tr>
+          <th>Pipeline Stage</th>
+          <th>Old Execution Path</th>
+          <th>New Parallel Path</th>
+          <th>Latency Improvement</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Transcript Correction</td>
+          <td>Gemini Pro (thinking on)</td>
+          <td>Gemini Flash (thinking off)</td>
+          <td class="highlight-cell">~70% faster</td>
+        </tr>
+        <tr>
+          <td>Clinical Extraction</td>
+          <td>Sequential (blocked)</td>
+          <td>Parallel (threaded)</td>
+          <td class="highlight-cell">Runs concurrently with risk</td>
+        </tr>
+        <tr>
+          <td>Risk Diagnostics</td>
+          <td>Sequential (blocked)</td>
+          <td>Parallel (threaded)</td>
+          <td class="highlight-cell">Concurrently hidden</td>
+        </tr>
+        <tr>
+          <td>PHI Restoration</td>
+          <td>No Multi-tenant logic</td>
+          <td>Multi-tenant local SQLite check</td>
+          <td>Added security (sub-millisecond)</td>
+        </tr>
+        <tr style="font-weight: 700; background: rgba(88,166,255,0.05)">
+          <td>Total Critical Path Cost</td>
+          <td>STT + Pro(clean) + Pro(extract) + Pro(risk)</td>
+          <td>STT + Flash(clean) + max(Flash extract, Flash risk)</td>
+          <td class="highlight-cell">~65-75% total speedup</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <footer>
+    <p>Svaani AI Scribe. Architected for local high-assurance workflows and data compliance.</p>
+  </footer>
+
+</div>
+
+<script>
+  mermaid.initialize({
+    startOnLoad: true,
+    theme: 'dark',
+    themeVariables: {
+      background: '#0d1117',
+      primaryColor: '#161b22',
+      lineColor: '#30363d'
+    }
+  });
+</script>
+</body>
+</html>

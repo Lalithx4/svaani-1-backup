@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Karaionyx — Local vs. Cloud Trust Boundary Explainer</title>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0d1117;
+      color: #e6edf3;
+      padding: 40px 20px;
+      line-height: 1.6;
+    }
+    .wrapper {
+      max-width: 1000px;
+      margin: 0 auto;
+    }
+    header {
+      text-align: center;
+      margin-bottom: 50px;
+      border-bottom: 1px solid #30363d;
+      padding-bottom: 30px;
+    }
+    h1 {
+      font-size: 2.2rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, #58a6ff, #50e3c2);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 10px;
+    }
+    .subtitle {
+      color: #8b949e;
+      font-size: 1.1rem;
+    }
+    
+    /* Layout Comparison Table Grid */
+    .comparison-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 30px;
+      margin-bottom: 50px;
+    }
+    @media(max-width: 768px) {
+      .comparison-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    
+    .panel {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 12px;
+      padding: 24px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+    }
+    .panel-local {
+      border-left: 4px solid #50e3c2;
+    }
+    .panel-cloud {
+      border-left: 4px solid #ff7b72;
+    }
+    .panel h2 {
+      font-size: 1.3rem;
+      margin-bottom: 15px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .panel h2.local-title { color: #50e3c2; }
+    .panel h2.cloud-title { color: #ff7b72; }
+    
+    .panel ul {
+      list-style-type: none;
+      padding-left: 0;
+    }
+    .panel li {
+      margin-bottom: 12px;
+      position: relative;
+      padding-left: 20px;
+      font-size: 0.95rem;
+      color: #c9d1d9;
+    }
+    .panel li::before {
+      content: "✔";
+      position: absolute;
+      left: 0;
+      color: #50e3c2;
+    }
+    .panel-cloud li::before {
+      color: #ff7b72;
+      content: "☁";
+    }
+
+    /* Interactive Simulator Box */
+    .simulator-box {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 16px;
+      padding: 35px;
+      margin-bottom: 50px;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.3);
+    }
+    .simulator-box h2 {
+      font-size: 1.5rem;
+      margin-bottom: 25px;
+      color: #58a6ff;
+      text-align: center;
+    }
+    
+    /* Step Navigation */
+    .steps-indicator {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 30px;
+      position: relative;
+    }
+    .steps-indicator::before {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 0;
+      width: 100%;
+      height: 2px;
+      background: #30363d;
+      z-index: 1;
+      transform: translateY(-50%);
+    }
+    .step-dot {
+      width: 35px;
+      height: 35px;
+      border-radius: 50%;
+      background: #1f242c;
+      border: 2px solid #30363d;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: bold;
+      z-index: 2;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      color: #8b949e;
+    }
+    .step-dot.active {
+      background: #58a6ff;
+      border-color: #58a6ff;
+      color: #0d1117;
+      box-shadow: 0 0 10px rgba(88, 166, 255, 0.5);
+    }
+    
+    /* Simulator Content Panels */
+    .simulator-content {
+      background: #0d1117;
+      border: 1px solid #21262d;
+      border-radius: 12px;
+      padding: 25px;
+      min-height: 220px;
+      margin-bottom: 25px;
+    }
+    .simulator-content h4 {
+      color: #58a6ff;
+      margin-bottom: 10px;
+      font-size: 1.1rem;
+    }
+    .simulator-content p {
+      color: #8b949e;
+      font-size: 0.95rem;
+      margin-bottom: 15px;
+    }
+    .code-view {
+      font-family: "Courier New", Courier, monospace;
+      background: #161b22;
+      border: 1px solid #30363d;
+      padding: 15px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      color: #c9d1d9;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .code-view span.highlight {
+      background: rgba(249, 117, 131, 0.2);
+      border: 1px dashed #f97583;
+      padding: 2px 4px;
+      border-radius: 4px;
+      color: #ff7b72;
+    }
+    .code-view span.success {
+      background: rgba(80, 227, 194, 0.2);
+      border: 1px dashed #50e3c2;
+      padding: 2px 4px;
+      border-radius: 4px;
+      color: #50e3c2;
+    }
+    
+    /* Controls */
+    .controls {
+      display: flex;
+      justify-content: space-between;
+    }
+    .btn {
+      padding: 10px 20px;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+      transition: background 0.2s ease;
+    }
+    .btn-prev {
+      background: #21262d;
+      color: #c9d1d9;
+      border: 1px solid #30363d;
+    }
+    .btn-prev:hover {
+      background: #30363d;
+    }
+    .btn-next {
+      background: #238636;
+      color: #fff;
+    }
+    .btn-next:hover {
+      background: #2ea043;
+    }
+    
+    /* Visual Diagram Container */
+    .diagram-container {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 16px;
+      padding: 40px;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.3);
+    }
+    .diagram-container h2 {
+      text-align: center;
+      margin-bottom: 30px;
+      color: #58a6ff;
+    }
+  </style>
+</head>
+<body>
+
+<div class="wrapper">
+
+  <header>
+    <h1>Local Network vs. Cloud Boundary</h1>
+    <p class="subtitle">Understand exactly how patient data is de-identified locally before processing in the external cloud.</p>
+  </header>
+
+  <!-- Section 1: Comparison Panels -->
+  <div class="comparison-grid">
+    
+    <!-- Local Hospital Network -->
+    <div class="panel panel-local">
+      <h2 class="local-title">🏥 Local Hospital Network (Private & Secure)</h2>
+      <p>This represents the hospital's own private infrastructure. Everything here remains behind firewall boundaries and never touches the public Internet.</p>
+      <ul>
+        <li><strong>FastAPI Server:</strong> Runs the logic of our medical scribe application.</li>
+        <li><strong><code>phi_mappings.db</code> (Local Database):</strong> A private SQLite database that stores translation keys (e.g., <code>[PERSON_1]</code> = <code>"John Doe"</code>).</li>
+        <li><strong><code>audit_logs.db</code> (Local Database):</strong> Keeps a secure, tamper-evident audit record of all actions.</li>
+        <li><strong>Restoration Engine:</strong> Swaps anonymous tokens back into the final notes on-premise.</li>
+      </ul>
+    </div>
+    
+    <!-- External Cloud -->
+    <div class="panel panel-cloud">
+      <h2 class="cloud-title">☁️ External Cloud (Google Vertex AI)</h2>
+      <p>This is the remote AI server hosted by Google. Because data traverses the Internet to reach it, we must never send Patient Health Information (PHI) to this boundary.</p>
+      <ul>
+        <li><strong>Gemini 2.5 Pro model:</strong> Deployed in the Mumbai (<code>asia-south1</code>) region to satisfy data residency rules.</li>
+        <li><strong>Anonymized Processing:</strong> Receives only redacted transcripts. It does not know the patient's name, date of birth, or phone number.</li>
+        <li><strong>Clinical extraction:</strong> Focuses purely on finding symptoms, diagnoses, and medical findings.</li>
+      </ul>
+    </div>
+    
+  </div>
+
+  <!-- Section 2: Interactive Simulator -->
+  <div class="simulator-box">
+    <h2>Interactive Data Flow Simulator</h2>
+    
+    <div class="steps-indicator">
+      <div class="step-dot active" onclick="goToStep(1)">1</div>
+      <div class="step-dot" onclick="goToStep(2)">2</div>
+      <div class="step-dot" onclick="goToStep(3)">3</div>
+      <div class="step-dot" onclick="goToStep(4)">4</div>
+    </div>
+    
+    <div class="simulator-content" id="step-content">
+      <!-- Content injected by JavaScript -->
+    </div>
+    
+    <div class="controls">
+      <button class="btn btn-prev" onclick="prevStep()">Previous</button>
+      <button class="btn btn-next" onclick="nextStep()">Next Step</button>
+    </div>
+  </div>
+
+  <!-- Section 3: Visual Flow Diagram -->
+  <div class="diagram-container">
+    <h2>Visual Data & DB Boundary</h2>
+    <div class="mermaid">
+graph TB
+    subgraph Local ["🏥 Hospital Local Network (Private Server)"]
+        Raw["🔊 Raw Doctor-Patient Transcript"]
+        App["⚙️ FastAPI App Logic"]
+        PhiDB[("💾 Local DB: phi_mappings.db<br/>Stores: [PERSON_1] = John Doe")]
+        AuditDB[("💾 Local DB: audit_logs.db<br/>Stores: Log Trail")]
+        Restore["⚙️ PHI Restorer (Re-identification)"]
+        Output["📋 Final Consultation Note (Real Names)"]
+        
+        Raw --> App
+        App -->|"1. Redact"| PhiDB
+        App -->|"2. Write Log"| AuditDB
+        Restore -->|"4. Restore Mappings"| PhiDB
+        Restore -->|"5. Write Log"| AuditDB
+        Restore --> Output
+    end
+
+    subgraph Cloud ["☁️ Google Cloud Platform (External)"]
+        Gemini["🧠 Gemini LLM Engine"]
+    end
+
+    App -->|"3. Send ANONYMIZED text<br/>(Only [PERSON_1] sent)"| Gemini
+    Gemini -->|"4. Return ANONYMIZED notes"| Restore
+
+    classDef default fill:#161b22,stroke:#30363d,color:#e6edf3;
+    classDef local fill:#213532,stroke:#50e3c2,color:#e6edf3;
+    classDef cloud fill:#2d1e23,stroke:#ff7b72,color:#e6edf3;
+    class PhiDB,AuditDB,Raw,App,Restore,Output local;
+    class Gemini cloud;
+    </div>
+  </div>
+
+</div>
+
+<script>
+  // Simple step-by-step state machine
+  var currentStep = 1;
+  
+  var steps = {
+    1: {
+      title: "Step 1: Raw Consult Recording & Transcription",
+      desc: "The doctor and patient finish speaking. The audio is transcribed by Sarvam. The resulting transcript contains sensitive patient information (PHI).",
+      code: "TranscriptSegment:\n  speaker: DOCTOR\n  text: \"Hello <span class='highlight'>John Doe</span>, your appointment date is <span class='highlight'>12th June</span>.\""
+    },
+    2: {
+      title: "Step 2: Local PHI Detection & Redaction",
+      desc: "Before sending the transcript to the cloud, our local PHI Engine scans the text. It replaces 'John Doe' with '[PERSON_1]' and '12th June' with '[DATE_1]'. It stores these values in the LOCAL database (phi_mappings.db).",
+      code: "1. Stored in local DB (phi_mappings.db):\n   - PERSON_1 = \"John Doe\"\n   - DATE_1 = \"12th June\"\n\n2. Redacted text generated on-premise:\n   - \"Hello [PERSON_1], your appointment date is [DATE_1].\""
+    },
+    3: {
+      title: "Step 3: Sending Anonymized Data to Cloud LLM",
+      desc: "The redacted transcript is sent to Google Cloud Vertex AI. The Gemini LLM receives the prompt, extracts clinical findings, and formats the summary. Gemini does NOT know who the patient is.",
+      code: "Sent to Cloud Vertex AI: \"Hello [PERSON_1], your appointment date is [DATE_1].\"\n\nGemini Returns structured JSON:\n{\n  \"summary\": \"The doctor greeted [PERSON_1] and verified their booking on [DATE_1].\"\n}"
+    },
+    4: {
+      title: "Step 4: Local Re-Identification & Restoring Mappings",
+      desc: "The clinical response is received back by the hospital server. The PHI Engine fetches the mappings from the LOCAL database and replaces the tokens back with original values before showing it to the doctor.",
+      code: "1. Lookup tokens in local DB:\n   - [PERSON_1] -> <span class='success'>John Doe</span>\n   - [DATE_1] -> <span class='success'>12th June</span>\n\n2. Final note shown to the doctor:\n   - \"The doctor greeted <span class='success'>John Doe</span> and verified their booking on <span class='success'>12th June</span>.\""
+    }
+  };
+
+  function updateUI() {
+    var step = steps[currentStep];
+    var html = "<h4>" + step.title + "</h4>";
+    html += "<p>" + step.desc + "</p>";
+    html += "<div class='code-view'>" + step.code + "</div>";
+    
+    document.getElementById("step-content").innerHTML = html;
+    
+    // Update dots
+    var dots = document.getElementsByClassName("step-dot");
+    for (var i = 0; i < dots.length; i++) {
+      dots[i].classList.remove("active");
+    }
+    dots[currentStep - 1].classList.add("active");
+  }
+
+  function nextStep() {
+    if (currentStep < 4) {
+      currentStep++;
+      updateUI();
+    }
+  }
+
+  function prevStep() {
+    if (currentStep > 1) {
+      currentStep--;
+      updateUI();
+    }
+  }
+
+  function goToStep(num) {
+    currentStep = num;
+    updateUI();
+  }
+
+  // Initialize
+  updateUI();
+  
+  // Render Mermaid diagrams
+  mermaid.initialize({
+    startOnLoad: true,
+    theme: 'dark',
+    flowchart: {
+      curve: 'basis',
+      padding: 15
+    }
+  });
+</script>
+
+</body>
+</html>

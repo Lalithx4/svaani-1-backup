@@ -81,6 +81,78 @@ flowchart TD
 Pipeline orchestration is in [`pipeline/orchestrator.py`](../app/pipeline/orchestrator.py);
 grounding runs **between** extraction and note so the note is built only from grounded items.
 
+### 2.1. Complete Project Module Map
+
+```mermaid
+graph TD
+    subgraph UI_Layer ["🖥️ Client & API Layer"]
+        Main["app/main.py (FastAPI Server)"]
+        WS["app/audio/ws.py (WebSocket Ingestion)"]
+        Static["app/static/ (Web Dashboard UI)"]
+        Main <--> Static
+        Main --> WS
+    end
+
+    subgraph Security_Layer ["🛡️ Security & Privacy Layer"]
+        RBAC["app/security/rbac.py (Access Control)"]
+        Audit["app/security/audit.py (Audit Log System)"]
+        AuditLogger["app/security/audit_logger.py (SQLite Blockchain Logs)"]
+        PHIEngine["app/security/phi_engine.py (Reversible Redactor)"]
+        NER["app/security/indian_ner.py (Indian NER Scanner)"]
+        
+        Audit --> AuditLogger
+        PHIEngine --> NER
+        PHIEngine --> Audit
+    end
+
+    subgraph Pipeline_Layer ["⚙️ Core Processing Pipeline"]
+        Orchestrator["app/pipeline/orchestrator.py (Pipeline Orchestrator)"]
+        Clean["app/pipeline/clean.py (Transcript Sanitizer)"]
+        Extract["app/pipeline/extract.py (Clinical Entity Extractor)"]
+        NoteGen["app/pipeline/note.py (Consultation Note Generator)"]
+        Risk["app/pipeline/risk.py (Risk Analysis Engine)"]
+        
+        Orchestrator --> Clean
+        Orchestrator --> Extract
+        Orchestrator --> NoteGen
+        Orchestrator --> Risk
+    end
+
+    subgraph Integration_Layer ["🔌 Export & EHR Integration"]
+        Exporter["app/export/exporter.py (JSON/Markdown Exporter)"]
+        PDF["app/export/pdf.py (ReportLab PDF Renderer)"]
+        FHIR["app/export/fhir.py (FHIR Transaction Bundles)"]
+        Ontology["app/export/ontology_mapper.py (SNOMED-CT Terminology)"]
+        
+        FHIR --> Ontology
+        Exporter --> PDF
+        Exporter --> FHIR
+    end
+
+    subgraph Infrastructure_Layer ["💾 Data & Foundations"]
+        Store["app/store.py (In-memory Session Store)"]
+        Config["app/config.py (Pydantic Settings)"]
+        STT["app/stt/sarvam.py (STT Integration)"]
+        LLM["app/llm/ (Vertex Gemini Client)"]
+        Schemas["app/schemas/ (Data Contracts & Schemas)"]
+    end
+
+    %% Wiring it all together
+    Main -->|Check permissions| RBAC
+    Main -->|Log events| Audit
+    Main -->|Start / get sessions| Store
+    Main -->|Configure| Config
+    
+    WS -->|Audio Streaming| STT
+    Main -->|Run pipeline| Orchestrator
+    
+    Orchestrator -->|Redact/Restore| PHIEngine
+    Orchestrator -->|Inference| LLM
+    Clean & Extract & NoteGen & Risk & Orchestrator -.-> Schemas
+    
+    Main -->|Download Note / Export| Exporter
+```
+
 ---
 
 ## 2.1 Latency optimization — before vs now
@@ -149,6 +221,105 @@ still runs between extraction and note, risk markers stay non-authoritative, and
 keyless mock / `DisabledLLM` fallbacks behave exactly as before. The remaining dominant
 cost is the **batch diarization job itself**; removing it needs the streaming redesign
 (§4 *Streaming vs batch*), not a tuning change.
+
+---
+
+## 2.2. Audio, STT, and LLM Integration Pipeline
+
+This section details how audio, transcription (Sarvam STT), and medical intelligence (Gemini on Vertex AI) are structured and processed.
+
+### 2.2.1. Sarvam V3 STT Processing Flow
+
+Sarvam V3 (`saaras:v3`) is selected for its superior ability to handle Indian-English accent variations, multilingual transcription, and Hindi/English code-mixing. (See [sarvam_privacy_explainer.html](file:///c:/Users/Lalith/svaani--1/docs/sarvam_privacy_explainer.html) for a detailed sequence diagram showing how audio and transcript privacy boundaries are managed between Sarvam and Gemini.)
+
+```mermaid
+flowchart TD
+    Audio[Audio Input] --> Length{Audio Duration?}
+    Length -->|<= 28s| RT[Real-time API]
+    Length -->|> 28s| Batch[Batch Job API]
+    
+    RT -->|Single API Call| RT_Resp[Raw Transcript]
+    RT_Seg[1 Segment: Speaker UNKNOWN]
+    RT_Resp --> RT_Seg
+    
+    Batch -->|Create & Start Job| Upload[Upload WAV to Sarvam]
+    Upload --> Poll[Poll Status every 5s]
+    Poll --> Complete{Job Successful?}
+    Complete -->|Yes| Download[Download JSON Output]
+    Complete -->|No / Error| RT_Fallback[Fallback to Real-time API]
+    RT_Fallback --> RT_Resp
+    
+    Download --> Parse[Parse JSON Entries]
+    Parse --> Diarize[diarized_transcript.entries]
+    Diarize --> RoleMap[Heuristic Speaker Role Mapping]
+    RoleMap -->|Speaker 0| Doctor[SpeakerRole.DOCTOR]
+    RoleMap -->|Speaker 1| Patient[SpeakerRole.PATIENT]
+    RoleMap -->|Others| Other[SpeakerRole.OTHER]
+    
+    RT_Seg --> Output[RawTranscript Output]
+    Doctor --> Output
+    Patient --> Output
+    Other --> Output
+```
+
+**Transcription Mechanics:**
+1. **Real-time Pipeline (`speech_to_text.transcribe`)**: For quick audio files (under 28 seconds), audio is sent as a single synchronous payload. It returns a quick text transcript but lacks speaker diarization.
+2. **Batch Pipeline (`speech_to_text_job` with `with_diarization=True`)**: For full doctor-patient consultations, the audio file is uploaded to Sarvam as a batch job. Sarvam clusters audio segments by speaker ID (e.g. `speaker_0`, `speaker_1`).
+3. **Speaker Heuristics**: Since Sarvam only groups speaker turns, the application maps the first speaker seen to the `DOCTOR` role, the second to the `PATIENT` role, and others to `OTHER`. The doctor has the ability to re-assign roles during final review.
+4. **Fallback Mechanism**: To guarantee that a session is never blocked, any failure in the batch pipeline automatically triggers a fallback to the real-time endpoint.
+
+---
+
+### 2.2.2. Gemini LLM on Vertex AI Processing Flow
+
+Gemini is deployed as the central Medical Understanding engine. The application utilizes a hybrid local-cloud trust boundary where all patient-identifiable details (PHI) are kept strictly on-premise.
+
+```mermaid
+flowchart TD
+    Raw[Raw Diarized Transcript] --> Redact[Local PHI Engine Redaction]
+    
+    subgraph Local_Boundary_1 ["Local Hospital Network Boundary"]
+        Redact -->|1. Regex Pattern Scan| Email[Email/Aadhaar/Phone/ABHA/Date]
+        Redact -->|2. Indian NER Scan| Indian[Indian Names/Terms]
+        Redact -->|3. SpaCy English NER| General[GPE/LOC/ORG/PERSON]
+        
+        Email & Indian & General --> Replace[Replace with Tokens: PERSON_1, DATE_1, etc.]
+        Replace --> Store[Store Mapping in Local phi_mappings.db]
+    end
+    
+    Store --> Anonymized[Anonymized Transcript]
+    Anonymized --> API[Vertex AI Gemini API Call]
+    
+    subgraph Cloud_Boundary ["Vertex AI - Cloud Boundary (Mumbai: asia-south1)"]
+        API --> Model[gemini-2.5-pro]
+        Model --> Config[GenerateContentConfig]
+        Config -->|Deterministic| Temp[Temperature = 0]
+        Config -->|Pydantic Enforced| Schema[Response Schema: ClinicalExtraction JSON]
+    end
+    
+    API --> AnonymizedOutput[Anonymized ClinicalExtraction JSON]
+    
+    subgraph Local_Boundary_2 ["Local Hospital Network Boundary"]
+        AnonymizedOutput --> Local[Local Sandbox]
+        Local --> Restore[Local PHI Engine Restoration]
+        Restore -->|Lookup Tokens| ReadDB[(phi_mappings.db)]
+        ReadDB --> ReplaceOriginal[Replace PERSON_1 -> John Doe]
+        
+        ReplaceOriginal --> Ground[Grounding Gate validation/grounding.py]
+        Ground -->|Match citations to Transcript| Gate{Valid Grounding?}
+        Gate -->|Yes| Notes[Template Note Generation & Risk Markers]
+        Gate -->|No / Ungrounded| Drop[Drop / Flag Ungrounded Fields]
+    end
+```
+
+**Medical LLM Architecture & Config:**
+1. **Local PHI Shielding**: Before any transcript payload is sent to Gemini on Vertex AI, the `PHIEngine` tokenizes all sensitive info (names, locations, phone numbers, identifiers) and persists mappings locally in a multi-tenant `phi_mappings.db`. Only anonymized text leaves the hospital boundary.
+2. **Vertex AI regional endpoint**: Configured to run in the `asia-south1` (Mumbai) region to comply with Indian data residency requirements (DPDPA).
+3. **Controlled Generation (Response Schema)**: Rather than prompting the LLM to output free-text markdown, the app uses Vertex AI's `response_schema` feature, binding the output structure directly to our Pydantic data contracts (e.g. `ClinicalExtraction` model). This guarantees 100% parseable JSON output.
+4. **Zero-Temperature**: The LLM is set to `temperature = 0` to act strictly as an extractor and organizer of the conversation. This enforces clinical safety by preventing hallucinations.
+5. **Local PHI Restoration**: Once the structured JSON is received locally, the tokens (e.g., `[PERSON_1]`) are swapped back to their original values prior to note formatting.
+6. **Grounding Gate Check**: Every clinical fact in the JSON must cite a list of transcript segment IDs. The grounding gate scans these citations and drops or flags any ungrounded items.
+7. **Swappable LLM Protocol**: The entire pipeline communicates through the `MedicalLLM` protocol interface. If no cloud configuration is provided, the system degrades to a local rule-based `DisabledLLM` mock, allowing test suites and offline demos to run without cloud resources.
 
 ---
 
@@ -255,17 +426,17 @@ grounding gate.
 
 ## 7. Security architecture
 
-PHI is handled end to end. (Greenfield mirrors Svaani's proven controls.)
+PHI is handled end to end. (Greenfield mirrors Svaani's proven controls. See the interactive security diagram and checklist dashboard in [security_map.html](file:///c:/Users/Lalith/svaani--1/docs/security_map.html).)
 
 - **Encryption in transit:** TLS 1.3 / WSS everywhere; mTLS between internal services.
 - **Encryption at rest:** AES-256-GCM **field-level** encryption for PHI
   (`security/crypto.py`); key from Vault/KMS via `SCRIBE_PHI_ENCRYPTION_KEY_B64`.
 - **RBAC** (`security/rbac.py`): roles `doctor / scribe / admin / auditor` → permission
   sets; every PHI route is permission-checked. Production: Keycloak OIDC/JWT.
-- **Audit** (`security/audit.py`): append-only events for every PHI access and state
-  transition; point at a WORM/Kafka `audit.events` sink in production.
-- **PHI redaction** (`security/redact.py`): Presidio when installed, regex fallback
-  otherwise — applied before external calls where minimization is required.
+- **Audit** (`security/audit.py` + `security/audit_logger.py`): secure SQLite-backed audit logs. Uses a blockchain-style cryptographic chaining of entry hashes to ensure all logs are completely tamper-evident. Stored locally in `app/data/audit_logs.db`.
+- **PHI Redaction** (`security/phi_engine.py` + `security/indian_ner.py`): reversible tokenization redaction that replaces personal identifiers with tokens (e.g. `[PERSON_1]`, `[DATE_1]`) prior to sending data to external cloud LLM endpoints. Features custom Indian NER scanning for transliterated and Hinglish concepts, and stores maps securely in `app/data/phi_mappings.db`.
+- **Multi-Tenancy Isolation**: all DB operations (PHI token mapping and audit logging) are strictly gated by `tenant_id` provided via the `X-Tenant-Id` request header (default `default_hospital`) to prevent cross-tenant data leakage.
+
 - **Data residency:** Vertex pinned to `asia-south1` (Mumbai) keeps inference in-country;
   configure Vertex **no-training** + a Google BAA.
 - **Compliance posture:** HIPAA (US) — BAA, audit, encryption, minimum-necessary, access
@@ -273,7 +444,61 @@ PHI is handled end to end. (Greenfield mirrors Svaani's proven controls.)
   data-principal rights; clinical-software lifecycle per **IEC 62304** (risk file, SRS,
   validation) as in Svaani's `docs/iec62304/`.
 
+### Privacy & Security Data Flow
+
+```mermaid
+graph TD
+    %% Boundaries
+    subgraph Hospital Boundary ["🏥 Hospital Local Network / Secure Sandbox"]
+        STT_RAW["🔊 Raw Audio / Verbatim STT"]
+        
+        subgraph PHI_Engine ["🛡️ PHI Redaction Engine"]
+            REDACT["PHIEngine.redact_text()"]
+            NER["IndianNERScanner + SpaCy + Regex"]
+            MAPPINGS_DB[("sqlite: phi_mappings.db")]
+        end
+        
+        subgraph Audit_Logger ["🔐 Audit Log System"]
+            AUDIT["SQLiteAuditLogger.log_event()"]
+            AUDIT_DB[("sqlite: audit_logs.db<br/>(Linked Blockchain Hashes)")]
+        end
+
+        subgraph Local_Restoration ["🔓 Re-identification Engine"]
+            RESTORE["PHIEngine.restore_text()"]
+        end
+
+        subgraph EHR_Integration ["🗂️ EHR Sync & Export"]
+            ONTOLOGY["OntologyMapper (SNOMED-CT)"]
+            FHIR["FHIRMapper (Transaction Bundle)"]
+            EXPORT_API["POST /sessions/{sid}/export/fhir"]
+        end
+
+        RESTORE --> ONTOLOGY
+        ONTOLOGY --> FHIR
+        FHIR --> EXPORT_API
+    end
+
+    subgraph Cloud Boundary ["☁️ External Cloud Environment"]
+        LLM["🧠 Vertex AI Gemini API"]
+    end
+
+    %% Flow lines
+    STT_RAW -->|Raw Text| REDACT
+    REDACT -->|Scan & Tokenize| NER
+    REDACT -->|Store Token Mapping| MAPPINGS_DB
+    REDACT -->|Log Redact Event| AUDIT
+    
+    REDACT -->|Anonymized Transcript| LLM
+    LLM -->|Anonymized Clinical Outputs| RESTORE
+    
+    RESTORE -->|Query Token Mappings| MAPPINGS_DB
+    RESTORE -->|Log Restore Event| AUDIT
+    
+    AUDIT -->|Append-Only Block| AUDIT_DB
+```
+
 ---
+
 
 ## 8. Validation framework
 
@@ -299,8 +524,7 @@ the human*, not as decisions.
 
 ## 9. Download & export framework
 
-`export/exporter.py` + `export/pdf.py`, exposed via `GET /sessions/{id}/export/{fmt}`,
-gated on `is_exportable` (FINALIZED only) and `EXPORT` permission, and audited.
+`export/exporter.py` + `export/pdf.py` + `export/fhir.py`, exposed via `GET /sessions/{id}/export/{fmt}` and `POST /sessions/{id}/export/fhir`, gated on `is_exportable` (FINALIZED only) and `EXPORT` permission, and audited.
 
 | Format | Source | Notes |
 |---|---|---|
@@ -310,7 +534,8 @@ gated on `is_exportable` (FINALIZED only) and `EXPORT` permission, and audited.
 | Extraction JSON | `export_extraction_json` | grounded structured data |
 | Full record | `export_record` | all outputs + provenance + risk + state |
 | PDF | `note_to_pdf` | reportlab (pure-Python; no system deps) |
-| FHIR R4 | (hook) | DocumentReference/Composition push to EHR |
+| FHIR Bundle | `create_session_fhir_bundle` | Transaction bundle containing Patient, Observation (Vitals), and MedicationRequest resources synced via OAuth 2.0 to EHR gateway |
+
 
 ---
 

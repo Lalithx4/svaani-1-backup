@@ -77,11 +77,13 @@ def root() -> RedirectResponse:
 def get_principal(
     x_user_id: str = Header(default="dev-doctor"),
     x_role: str = Header(default="doctor"),
+    x_tenant_id: str = Header(default="default_hospital", alias="X-Tenant-Id"),
 ) -> Principal:
     try:
-        return Principal(id=x_user_id, role=Role(x_role))
+        return Principal(id=x_user_id, role=Role(x_role), tenant_id=x_tenant_id)
     except ValueError:
         raise HTTPException(status_code=400, detail=f"unknown role '{x_role}'")
+
 
 
 def _check(principal: Principal, perm: Permission) -> None:
@@ -173,8 +175,9 @@ def create_template(template: TemplateDefinition, principal: Principal = Depends
 
     get_audit_log().record(AuditEvent(
         actor_id=principal.id, action="create_template", resource="template",
-        detail=template.pinned_ref,
+        detail=template.pinned_ref, tenant_id=principal.tenant_id,
     ))
+
     return {"template_id": template.template_id, "version": template.version}
 
 
@@ -192,7 +195,8 @@ def create_session(req: CreateSessionRequest, principal: Principal = Depends(get
         patient_id=req.patient_id, practitioner_id=req.practitioner_id or principal.id,
     )
     get_store().create(session)
-    get_audit_log().record(AuditEvent(actor_id=principal.id, action="create_session", resource="session", session_id=sid))
+    get_audit_log().record(AuditEvent(actor_id=principal.id, action="create_session", resource="session", session_id=sid, tenant_id=principal.tenant_id))
+
     return {"session_id": sid, "state": session.state.value, "template_id": req.template_id}
 
 
@@ -201,7 +205,7 @@ def _process(session: ConsultationSession, raw: RawTranscript, principal: Princi
     if session.state is ReviewState.LISTENING:
         session.transition(ReviewState.PROCESSING)
     template = get_registry().get(session.template_id)
-    result = run_pipeline(raw, template, settings=settings)
+    result = run_pipeline(raw, template, settings=settings, tenant_id=principal.tenant_id)
     session.raw_transcript = raw
     session.clean_transcript = result.clean
     session.extraction = result.extraction
@@ -213,8 +217,9 @@ def _process(session: ConsultationSession, raw: RawTranscript, principal: Princi
         session.transition(ReviewState.DRAFT)
     get_audit_log().record(AuditEvent(
         actor_id=principal.id, action="process_pipeline", resource="session",
-        session_id=session.session_id, phi_accessed=True,
+        session_id=session.session_id, phi_accessed=True, tenant_id=principal.tenant_id,
     ))
+
     return {
         "session_id": session.session_id, "state": session.state.value,
         "risk_score": result.risk.score, "risk_markers": len(result.risk.markers),
@@ -314,8 +319,9 @@ def get_output(sid: str, kind: str, principal: Principal = Depends(get_principal
         raise HTTPException(status_code=409, detail=f"output '{kind}' not yet produced")
     get_audit_log().record(AuditEvent(
         actor_id=principal.id, action=f"view_{kind}", resource="output",
-        session_id=sid, phi_accessed=True,
+        session_id=sid, phi_accessed=True, tenant_id=principal.tenant_id,
     ))
+
     return obj.model_dump(mode="json")
 
 
@@ -382,7 +388,7 @@ def transition_state(sid: str, req: StateRequest, principal: Principal = Depends
         session.signed_at = datetime.now(timezone.utc)
     get_audit_log().record(AuditEvent(
         actor_id=principal.id, action="transition", resource="session",
-        session_id=sid, detail=req.state.value,
+        session_id=sid, detail=req.state.value, tenant_id=principal.tenant_id,
     ))
     return {"session_id": sid, "state": session.state.value}
 
@@ -398,7 +404,7 @@ def export_session(sid: str, fmt: str, principal: Principal = Depends(get_princi
         raise HTTPException(status_code=409, detail="session is not FINALIZED; cannot export")
     get_audit_log().record(AuditEvent(
         actor_id=principal.id, action=f"export_{fmt}", resource="session",
-        session_id=sid, phi_accessed=True,
+        session_id=sid, phi_accessed=True, tenant_id=principal.tenant_id,
     ))
     if fmt == "json":
         return exporter.export_record(session)
@@ -418,6 +424,49 @@ def export_session(sid: str, fmt: str, principal: Principal = Depends(get_princi
             headers={"Content-Disposition": f'attachment; filename="{sid}.pdf"'},
         )
     raise HTTPException(status_code=404, detail=f"unknown format '{fmt}'")
+
+
+@app.post("/sessions/{sid}/export/fhir")
+def export_session_fhir(sid: str, principal: Principal = Depends(get_principal)):
+    _check(principal, Permission.EXPORT)
+    store = get_store()
+    if not store.exists(sid):
+        raise HTTPException(status_code=404, detail="unknown session")
+    session = store.get(sid)
+    if not session.is_exportable:
+        raise HTTPException(status_code=409, detail="session is not FINALIZED; cannot export")
+
+    get_audit_log().record(AuditEvent(
+        actor_id=principal.id, action="export_fhir", resource="session",
+        session_id=sid, phi_accessed=True, tenant_id=principal.tenant_id,
+    ))
+
+    from app.export.fhir import create_session_fhir_bundle, push_bundle_to_ehr_server
+    import os
+    from datetime import datetime, timezone
+
+    try:
+        bundle = create_session_fhir_bundle(session)
+    except Exception as exc:
+        logger.exception("Failed to build FHIR Bundle for session %s", sid)
+        raise HTTPException(status_code=500, detail=f"Failed to compile FHIR Bundle: {str(exc)}")
+
+    fhir_base_url = os.environ.get("SCRIBE_FHIR_BASE_URL")
+    sent = False
+    sync_result = None
+    if fhir_base_url:
+        sync_result = push_bundle_to_ehr_server(bundle, fhir_base_url)
+        if sync_result:
+            sent = True
+
+    return {
+        "session_id": sid,
+        "tenant_id": principal.tenant_id,
+        "exported_at": datetime.now(timezone.utc).isoformat(),
+        "bundle": bundle,
+        "sent_to_ehr": sent,
+        "ehr_sync_result": sync_result
+    }
 
 
 # ── WebSocket ────────────────────────────────────────────────────────────────

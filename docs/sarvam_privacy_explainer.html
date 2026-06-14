@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Karaionyx — Sarvam & Gemini Privacy Flow Explainer</title>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0d1117;
+      color: #e6edf3;
+      padding: 40px 20px;
+      line-height: 1.6;
+    }
+    .wrapper {
+      max-width: 1000px;
+      margin: 0 auto;
+    }
+    header {
+      text-align: center;
+      margin-bottom: 50px;
+      border-bottom: 1px solid #30363d;
+      padding-bottom: 30px;
+    }
+    h1 {
+      font-size: 2.2rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, #ff7b72, #f9826c, #bc8cff);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 10px;
+    }
+    .subtitle {
+      color: #8b949e;
+      font-size: 1.1rem;
+    }
+    
+    .intro-box {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 12px;
+      padding: 25px;
+      margin-bottom: 40px;
+      border-left: 4px solid #f9826c;
+    }
+    .intro-box h3 {
+      color: #ff7b72;
+      margin-bottom: 10px;
+      font-size: 1.2rem;
+    }
+    .intro-box p {
+      color: #c9d1d9;
+      font-size: 0.95rem;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 30px;
+      margin-bottom: 40px;
+    }
+    @media (max-width: 768px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 12px;
+      padding: 24px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+    }
+    .card h3 {
+      font-size: 1.25rem;
+      margin-bottom: 12px;
+    }
+    .card-sarvam h3 { color: #58a6ff; }
+    .card-gemini h3 { color: #bc8cff; }
+    
+    .card ul {
+      list-style-type: none;
+      padding-left: 0;
+    }
+    .card li {
+      margin-bottom: 12px;
+      font-size: 0.95rem;
+      color: #c9d1d9;
+      padding-left: 18px;
+      position: relative;
+    }
+    .card li::before {
+      content: "•";
+      position: absolute;
+      left: 0;
+      font-weight: bold;
+    }
+    .card-sarvam li::before { color: #58a6ff; }
+    .card-gemini li::before { color: #bc8cff; }
+
+    .diagram-container {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 16px;
+      padding: 40px;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.3);
+      margin-bottom: 40px;
+    }
+    .diagram-container h2 {
+      text-align: center;
+      margin-bottom: 10px;
+      color: #ff7b72;
+      font-size: 1.5rem;
+    }
+    .diagram-container p.desc {
+      text-align: center;
+      color: #8b949e;
+      font-size: 0.95rem;
+      margin-bottom: 30px;
+    }
+    
+    .mermaid {
+      display: flex;
+      justify-content: center;
+      background: #0d1117;
+      padding: 30px;
+      border-radius: 12px;
+      border: 1px solid #21262d;
+      overflow-x: auto;
+    }
+
+    .info-footer {
+      background: #1f1d2e;
+      border: 1px solid #4f46e5;
+      border-radius: 12px;
+      padding: 25px;
+      font-size: 0.95rem;
+    }
+    .info-footer h4 {
+      color: #bc8cff;
+      margin-bottom: 10px;
+      font-size: 1.1rem;
+    }
+    .info-footer p {
+      color: #c9d1d9;
+    }
+  </style>
+</head>
+<body>
+
+<div class="wrapper">
+
+  <header>
+    <h1>Sarvam STT & Gemini Privacy Pipeline</h1>
+    <p class="subtitle">Does Patient PHI go to Sarvam and Gemini? Let's trace the voice and text data flow.</p>
+  </header>
+
+  <!-- Section 1: Quick Answer -->
+  <div class="intro-box">
+    <h3>💡 Quick Answer</h3>
+    <p>
+      <strong>Yes, raw voice audio goes to Sarvam.</strong> Because audio cannot be redacted before it is translated to text, Sarvam receives the spoken consultation (which may contain spoken patient names). 
+      However, <strong>patient PHI does NOT go to Gemini (Vertex AI).</strong> Our local server intercepts the text transcript returned by Sarvam, strips out all names and dates, replaces them with tokens, and only sends anonymized transcripts to Gemini.
+    </p>
+  </div>
+
+  <!-- Section 2: Detailed Split -->
+  <div class="grid">
+    
+    <!-- Sarvam STT Card -->
+    <div class="card card-sarvam">
+      <h3>🎙️ Sarvam AI (Speech-to-Text)</h3>
+      <ul>
+        <li><strong>What it receives:</strong> Raw PCM/WAV audio recordings of the consultation.</li>
+        <li><strong>Why:</strong> The engine needs the audio signal to transcribe the speech turns into words.</li>
+        <li><strong>Data state:</strong> Transcribes the consultation turns (e.g. <i>"Hello John, let's check your throat."</i>).</li>
+        <li><strong>Mitigations:</strong> Covered by HIPAA Business Associate Agreements (BAAs) and strict data retention agreements (Zero Retention APIs, ensuring audio is deleted immediately after transcription).</li>
+      </ul>
+    </div>
+    
+    <!-- Gemini Cloud Card -->
+    <div class="card card-gemini">
+      <h3>🧠 Gemini on Vertex AI (Summarization)</h3>
+      <ul>
+        <li><strong>What it receives:</strong> Anonymized text only (e.g., <i>"Hello [PERSON_1], let's check your throat."</i>).</li>
+        <li><strong>Why:</strong> Does the heavy processing (extracting symptoms, formatting the clinical note, scanning for allergy risks).</li>
+        <li><strong>Data state:</strong> Never sees real patient names, dates, phone numbers, or Aadhaar cards.</li>
+        <li><strong>Mitigations:</strong> Our local application replaces the placeholders (e.g., <code>[PERSON_1]</code> $\rightarrow$ <code>"John Doe"</code>) on-premise after receiving the structured response.</li>
+      </ul>
+    </div>
+    
+  </div>
+
+  <!-- Section 3: Visual Flow Diagram -->
+  <div class="diagram-container">
+    <h2>Traces of Patient Data (Audio vs. Text)</h2>
+    <p class="desc">Follow the path of patient name "John Doe" below to see where it gets redacted and where it is restored.</p>
+    <div class="mermaid">
+sequenceDiagram
+    autonumber
+    actor Doctor as 👩‍⚕️ Consultation (Doctor + Patient)
+    participant Server as 🏥 Local Hospital Server (FastAPI App)
+    participant Sarvam as 🎙️ Sarvam STT Cloud (Audio -> Text)
+    participant DB as 💾 Local mapping DB (phi_mappings.db)
+    participant Gemini as 🧠 Gemini Cloud (Vertex AI)
+
+    Doctor->>Server: Speaks: "Hello John Doe, let's discuss your sugar."
+    Note over Server: Server captures raw audio wave.<br/>Audio contains voice & name "John Doe".
+    
+    Server->>Sarvam: 1. Sends raw audio file (API request)
+    Note over Sarvam: Transcribes audio speech to text.
+    Sarvam-->>Server: 2. Returns raw text: "Hello John Doe..."
+    
+    Note over Server: PHI Redaction Engine runs locally:
+    Server->>DB: 3. Saves mapping: [PERSON_1] = "John Doe"
+    Note over Server: Transcript replaced: "Hello [PERSON_1]..."
+    
+    Server->>Gemini: 4. Sends anonymized transcript (No PHI)
+    Note over Gemini: Gemini processes clinical text.<br/>Has no knowledge of "John Doe".
+    Gemini-->>Server: 5. Returns structured note JSON with [PERSON_1]
+    
+    Note over Server: PHI Restoration Engine runs locally:
+    Server->>DB: 6. Queries [PERSON_1] -> returns "John Doe"
+    Note over Server: Swaps [PERSON_1] with "John Doe" in notes.
+    
+    Server-->>Doctor: 7. Displays finalized clinical record for review
+    </div>
+  </div>
+
+  <!-- Section 4: Footer Safeguards -->
+  <div class="info-footer">
+    <h4>🔒 Compliance Safeguards</h4>
+    <p>
+      For a complete HIPAA-compliant deployment, healthcare providers establish <strong>Business Associate Agreements (BAAs)</strong> with both Google Cloud (Vertex AI) and Sarvam AI. Furthermore, the APIs are configured for <strong>zero-data retention</strong>, meaning the audio sent to Sarvam is processed in memory and discarded immediately, preventing any audit trail of audio data on the cloud providers' servers.
+    </p>
+  </div>
+
+</div>
+
+<script>
+  mermaid.initialize({
+    startOnLoad: true,
+    theme: 'dark',
+    sequence: {
+      showSequenceNumbers: true,
+      actorMargin: 50,
+      width: 150,
+      height: 65,
+      boxMargin: 10,
+      boxTextMargin: 5,
+      noteMargin: 10,
+      messageMargin: 35,
+      mirrorActors: true
+    }
+  });
+</script>
+
+</body>
+</html>
